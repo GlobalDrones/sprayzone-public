@@ -1,0 +1,22 @@
+[project]
+name = "sprayzone"
+version = "0.1.0"
+description = "Target Recall at coverage k, operational buffering and geospatial reconstruction of spraying zones"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+dependencies = [
+    "numpy",
+    "opencv-python-headless",
+    "rasterio",
+    "shapely>=2",
+]
+
+[project.optional-dependencies]
+model = ["torch", "segmentation-models-pytorch"]
+test = ["pytest"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
