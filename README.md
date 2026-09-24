@@ -7,9 +7,9 @@ Reference implementation of the evaluation protocol and geospatial post-processi
 | Module | Paper section | What it implements |
 |---|---|---|
 | `sprayzone/buffer.py` | Buffered spraying-zone targets | Conversion of the 1.5 m margin to pixels from the effective tile GSD, circular dilation of the rasterized annotations (training targets) and of predictions (inference-time dilation). |
-| `sprayzone/metrics.py` | Evaluation metrics | Polygon coverage `C_i = |G_i ∩ P| / |G_i|`, Target Recall `TR@k` for k ∈ {0.25, 0.50, 0.60, 0.75, 0.90}, micro pixel metrics, Dice/IoU Macro, positive- and negative-tile statistics, and the validation threshold search (maximum Dice Micro over 0.10–0.90, step 0.05). |
+| `sprayzone/metrics.py` | Evaluation metrics | Polygon coverage `C_i = |G_i ∩ P| / |G_i|`, Target Recall `TR@k` for k ∈ {0.25, 0.50, 0.60, 0.75, 0.90}, micro pixel metrics, Dice/IoU Macro, positive- and negative-tile statistics, and the validation threshold search (maximum Dice Micro over 0.10 to 0.90, step 0.05). |
 | `sprayzone/geo.py` | Full-orthomosaic inference and geospatial reconstruction | 50 m sliding windows with 20% overlap, vectorization with `rasterio.features.shapes`, merging with `shapely.ops.unary_union`, invalid-geometry repair, Douglas-Peucker simplification (0.1 m), removal of polygons below 0.5 m², GeoJSON export with `id`, `area_m2`, `area_ha` and `perimeter_m`. |
-| `sprayzone/labels.py` | — | Reading and writing polygon annotations in the YOLO segmentation text format. |
+| `sprayzone/labels.py` | Annotation format | Reading and writing polygon annotations in the YOLO segmentation text format. |
 | `sprayzone/model.py` | Segmentation models | U-Net with a ResNet encoder, spatial dropout before the segmentation head, and the BCE + soft Dice loss. Optional dependency. |
 
 `TR@k` is always computed against the original, non-dilated weed polygons, whatever target the model was trained on, so it is comparable across buffered training, boundary training and inference-time dilation. Pixel metrics are computed against the reference mask of each experimental condition.
@@ -59,14 +59,14 @@ geo.to_geojson(polys, epsg, "spraying_zones.geojson")
 
 ## Sample tiles
 
-`sample_tiles/` contains four tiles from the held-out test field, each covering 50 m × 50 m at about 2 cm/px, with their weed polygon annotations in YOLO format: one tile without weeds and three with 161, 288 and 601 annotated weeds. They are interior tiles of the field, distributed without georeferencing or embedded metadata. They are enough to run the evaluation on real imagery and to see how small an early-stage weed is at 60 m, but they are not a benchmark, and no result of the paper can be reproduced from them.
+`sample_tiles/` contains four tiles from the held-out test field, each covering 50 m × 50 m at about 2 cm/px, with their weed polygon annotations in YOLO format: one tile without weeds and three with 161, 288 and 601 annotated weeds. They are interior tiles of the field, distributed without georeferencing or embedded metadata. They are enough to run the evaluation on real imagery and to see how small an early-stage weed is at 60 m. Four tiles from a single field are too few to reproduce any result of the paper.
 
 ```bash
 python examples/evaluate_tiles.py --tiles sample_tiles --dilate              # Excess Green stand-in
 python examples/evaluate_tiles.py --tiles sample_tiles --pred-dir my_preds   # your own predictions
 ```
 
-The Excess Green stand-in also responds to the soybean rows, so it covers almost every weed while marking a large clean area; this is the trade-off the false-positive metrics are meant to expose. The sample tiles are distributed under the terms in `sample_tiles/README.md`, which differ from the license of the code.
+With `--dilate`, the Excess Green stand-in reaches a TR@60 of 0.998 on these tiles with an FP Ratio of 0.370, because it also marks the soybean rows as spraying zone. The sample tiles are distributed under the terms in `sample_tiles/README.md`, which differ from the license of the code.
 
 ## Tests
 
