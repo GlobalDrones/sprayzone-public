@@ -6,11 +6,12 @@ Reference implementation of the evaluation protocol and geospatial post-processi
 
 | Module | Paper section | What it implements |
 |---|---|---|
-| `sprayzone/buffer.py` | Buffered spraying-zone targets | Conversion of the 1.5 m margin to pixels from the effective tile GSD, circular dilation of the rasterized annotations (training targets) and of predictions (inference-time dilation). |
-| `sprayzone/metrics.py` | Evaluation metrics | Polygon coverage `C_i = |G_i ∩ P| / |G_i|`, Target Recall `TR@k` for k ∈ {0.25, 0.50, 0.60, 0.75, 0.90}, micro pixel metrics, Dice/IoU Macro, positive- and negative-tile statistics, and the validation threshold search (maximum Dice Micro over 0.10 to 0.90, step 0.05). |
-| `sprayzone/geo.py` | Full-orthomosaic inference and geospatial reconstruction | 50 m sliding windows with 20% overlap, vectorization with `rasterio.features.shapes`, merging with `shapely.ops.unary_union`, invalid-geometry repair, Douglas-Peucker simplification (0.1 m), removal of polygons below 0.5 m², GeoJSON export with `id`, `area_m2`, `area_ha` and `perimeter_m`. |
+| `sprayzone/buffer.py` | Buffered spraying-zone targets | Conversion of the 1.5 m margin to pixels from the effective tile GSD (longer side of the tile), circular dilation of the rasterized annotations (training targets) and of predictions (inference-time dilation). |
+| `sprayzone/metrics.py` | Evaluation metrics | Polygon coverage `C_i = |G_i ∩ P| / |G_i|`, Target Recall `TR@k` for k ∈ {0.25, 0.50, 0.60, 0.75, 0.90}, micro pixel metrics, Dice/IoU Macro, positive- and negative-tile statistics, the area measures with a single reference (Area, Waste outside the 1.5 m ring, Missed), and the validation threshold search (maximum Dice Micro over 0.02 to 0.09 in steps of 0.01 and 0.10 to 0.90 in steps of 0.05). |
+| `sprayzone/geo.py` | Full-orthomosaic inference and geospatial reconstruction | 50 m sliding windows with 20% overlap, resizing of each window with the antialiased bilinear filter used in training, vectorization with `rasterio.features.shapes`, merging with `shapely.ops.unary_union`, invalid-geometry repair, Douglas-Peucker simplification (0.1 m), removal of polygons below 0.5 m², GeoJSON export with `id`, `area_m2`, `area_ha` and `perimeter_m`. |
 | `sprayzone/labels.py` | Annotation format | Reading and writing polygon annotations in the YOLO segmentation text format. |
 | `sprayzone/model.py` | Segmentation models | U-Net with a ResNet encoder, spatial dropout before the segmentation head, and the BCE + soft Dice loss. Optional dependency. |
+| `experiments/` | Training and evaluation protocol | Scripts that built the splits and masks and trained and evaluated the U-Net and YOLO models (`experiments/README.md`). |
 
 `TR@k` is always computed against the original, non-dilated weed polygons, whatever target the model was trained on, so it is comparable across buffered training, boundary training and inference-time dilation. Pixel metrics are computed against the reference mask of each experimental condition.
 
@@ -74,11 +75,11 @@ With `--dilate`, the Excess Green stand-in reaches a TR@60 of 0.998 on these til
 pytest
 ```
 
-The tests cover the coverage and Target Recall computation on hand-built cases, the pixel metrics, the threshold tie-breaking rule, the metric-to-pixel radius conversion, the equivalence between dilating a probability map and dilating its thresholded mask, and the vectorization and merging of overlapping windows.
+The tests cover the coverage and Target Recall computation on hand-built cases, the pixel and area metrics, the window resizing, the threshold tie-breaking rule, the metric-to-pixel radius conversion, the equivalence between dilating a probability map and dilating its thresholded mask, and the vectorization and merging of overlapping windows.
 
 ## What is not included
 
-Apart from the four sample tiles, the UAV orthomosaics, tiles and annotations were acquired on commercial farms and are owned by Global Drones LTDA under agreements with the landowners that do not allow redistribution. Trained weights and the training and experiment-orchestration scripts are also not distributed. The model architecture, loss and training hyperparameters are fully specified in the paper and in `sprayzone/model.py`.
+Apart from the four sample tiles, the UAV orthomosaics, tiles and annotations were acquired on commercial farms and are owned by Global Drones LTDA under agreements with the landowners that do not allow redistribution. Trained weights are also not distributed. The training scripts are in `experiments/`; the scripts that scheduled the runs and built the tables and figures of the paper are not included.
 
 ## License
 
