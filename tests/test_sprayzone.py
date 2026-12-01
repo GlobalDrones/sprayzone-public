@@ -103,3 +103,39 @@ def test_vectorize_merge_and_filter():
     merged = geo.merge_polygons(polys)
     assert len(merged) == 1
     assert np.isclose(merged[0].area, 16 + 6 - 2, atol=0.01)
+
+
+def test_threshold_grid_starts_below_010():
+    assert metrics.THRESHOLD_CANDIDATES[0] == 0.02 and metrics.THRESHOLD_CANDIDATES[-1] == 0.9
+    assert len(metrics.THRESHOLD_CANDIDATES) == 25
+
+
+def test_buffer_uses_the_longer_side_of_truncated_tiles():
+    pt = [np.array([[100, 50], [101, 50], [101, 51], [100, 51]])]
+    t = buffer.buffered_target(pt, 160, 512)  # 50 m along the 512 px side
+    assert t[50, 100 - 15] == 1 and t[50, 100 - 17] == 0
+    t = buffer.buffered_target([p[:, ::-1] for p in pt], 512, 160)
+    assert t[100 - 15, 50] == 1 and t[100 - 17, 50] == 0
+
+
+def test_area_metrics():
+    weed = np.zeros((10, 10), np.uint8)
+    weed[4:6, 4:6] = 1
+    ring = np.zeros((10, 10), np.uint8)
+    ring[3:7, 3:7] = 1
+    pred = np.zeros((10, 10), np.uint8)
+    pred[3:7, 5:9] = 1  # 8 px inside the ring, 8 outside, covers 2 of 4 weed pixels
+    valid = np.ones((10, 10), np.uint8)
+    valid[:, 8:] = 0    # 80 imaged pixels; 4 predicted pixels fall outside
+    m = metrics.area_metrics([pred], [weed], [ring], [valid])
+    assert np.isclose(m["area_pct"], 100 * 12 / 80)
+    assert np.isclose(m["waste_pct"], 100 * 4 / 80)
+    assert np.isclose(m["missed_pct"], 50)
+
+
+def test_window_resize_is_antialiased():
+    stripes = np.zeros((3584, 3584, 3), np.uint8)
+    stripes[:, ::2] = 255  # 1 px stripes must average to mid gray, not alias
+    out = geo.resize_window(stripes, 512)
+    assert out.shape == (512, 512, 3)
+    assert abs(float(out[8:-8, 8:-8].mean()) - 127.5) < 3 and out[8:-8, 8:-8].std() < 10

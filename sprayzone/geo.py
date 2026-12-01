@@ -13,6 +13,7 @@ import numpy as np
 import rasterio
 import rasterio.features
 from rasterio.windows import Window
+from PIL import Image
 from shapely.geometry import MultiPolygon, Polygon, mapping, shape
 from shapely.ops import unary_union
 
@@ -41,6 +42,19 @@ def window_geometry(gsd_m: float, tile_size_m: float = 50.0, overlap: float = 0.
     tile_px = max(32, int(round(tile_size_m / gsd_m)))
     stride_px = max(16, int(round(tile_px * (1.0 - overlap))))
     return tile_px, stride_px
+
+
+def resize_window(rgb: np.ndarray, net_size: int = 512) -> np.ndarray:
+    """Resize an RGB window to the network input with the filter used in training.
+
+    PIL's bilinear filter widens its support when downsampling (antialiasing). A window is
+    reduced 6 to 9 times here, and cv2.INTER_LINEAR, which samples only four source pixels,
+    aliases the crop rows and shifts the input away from the training tiles.
+    """
+    if rgb.shape[:2] == (net_size, net_size):
+        return rgb
+    img = Image.fromarray(np.ascontiguousarray(rgb))
+    return np.asarray(img.resize((net_size, net_size), Image.Resampling.BILINEAR))
 
 
 def mask_to_polygons(mask: np.ndarray, transform) -> list[Polygon]:
@@ -109,8 +123,8 @@ def predict_orthomosaic(raster_path: Path, predict: Callable[[np.ndarray], np.nd
     """Run `predict` over a georeferenced RGB raster and return merged spraying-zone polygons.
 
     `predict` receives a (B, net_size, net_size, 3) uint8 batch and returns (B, net_size, net_size)
-    binary masks. Each window is resized to net_size, predicted, resized back with nearest
-    neighbor, vectorized in the raster CRS, and all windows are merged in the vector domain.
+    binary masks. Each window is resized to net_size (see `resize_window`), predicted, resized back
+    with nearest neighbor, vectorized in the raster CRS, and all windows are merged in the vector domain.
     """
     with rasterio.open(raster_path) as src:
         gsd_m = (abs(src.transform.a) + abs(src.transform.e)) / 2.0
@@ -136,7 +150,7 @@ def predict_orthomosaic(raster_path: Path, predict: Callable[[np.ndarray], np.nd
             rgb = np.transpose(src.read([1, 2, 3], window=win, boundless=True, fill_value=0), (1, 2, 0))
             if not rgb.any():
                 continue
-            batch.append(cv2.resize(rgb, (net_size, net_size), interpolation=cv2.INTER_LINEAR))
+            batch.append(resize_window(rgb, net_size))
             metas.append(win)
             if len(batch) >= batch_size:
                 flush()

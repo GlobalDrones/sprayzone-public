@@ -8,6 +8,9 @@ whatever the target the model was trained on:
 
 Pixel metrics are micro-averaged (global TP/FP/FN/TN over all tiles of a
 split); Dice/IoU Macro are the mean of per-tile values.
+
+The area measures (Area, Waste, Missed) use one reference for every condition:
+the ring of 1.5 m around the original annotations.
 """
 
 from dataclasses import dataclass, field
@@ -16,7 +19,10 @@ import cv2
 import numpy as np
 
 COVERAGE_THRESHOLDS = (0.25, 0.50, 0.60, 0.75, 0.90)
-THRESHOLD_CANDIDATES = tuple(round(float(t), 2) for t in np.arange(0.10, 0.91, 0.05))
+THRESHOLD_CANDIDATES = tuple(
+    [round(float(t), 2) for t in np.arange(0.02, 0.095, 0.01)]
+    + [round(float(t), 2) for t in np.arange(0.10, 0.91, 0.05)]
+)  # 0.02 to 0.09 in steps of 0.01, then 0.10 to 0.90 in steps of 0.05
 EPS = 1e-6
 
 
@@ -149,3 +155,34 @@ def evaluate(probs: list[np.ndarray], targets: list[np.ndarray],
     for p, g, polys in zip(probs, targets, polygons):
         acc.add(p > threshold, g, polys)
     return {"pred_threshold": threshold, **acc.metrics()}
+
+
+def imaged_pixels(rgb: np.ndarray, min_sum: int = 15) -> np.ndarray:
+    """Pixels with image content (R + G + B > min_sum); orthomosaic nodata borders are excluded."""
+    return rgb.astype(np.int32).sum(axis=2) > min_sum
+
+
+def area_metrics(preds: list[np.ndarray], weeds: list[np.ndarray], rings: list[np.ndarray],
+                 valids: list[np.ndarray]) -> dict:
+    """Area, Waste and Missed over the tiles of a split, in percent.
+
+    preds, weeds (original annotation), rings (annotation dilated by 1.5 m) and valids
+    (imaged pixels) are binary masks of the same size, one per tile.
+
+      area    predicted area / imaged area
+      waste   predicted area outside the ring / imaged area
+      missed  annotated weed area not covered by the prediction / annotated weed area
+    """
+    n_valid = n_pred = n_waste = n_weed = n_missed = 0
+    for p, w, r, v in zip(preds, weeds, rings, valids, strict=True):
+        p, w, r, v = (m.astype(bool) for m in (p, w, r, v))
+        n_valid += int(v.sum())
+        n_pred += int((p & v).sum())
+        n_waste += int((p & v & ~r).sum())
+        n_weed += int(w.sum())
+        n_missed += int((w & ~p).sum())
+    return {
+        "area_pct": 100 * n_pred / n_valid if n_valid else 0.0,
+        "waste_pct": 100 * n_waste / n_valid if n_valid else 0.0,
+        "missed_pct": 100 * n_missed / n_weed if n_weed else 0.0,
+    }

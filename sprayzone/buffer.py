@@ -12,7 +12,10 @@ BUFFER_RADIUS_M = 1.5
 
 
 def tile_gsd_m(width_px: int, tile_size_m: float = TILE_SIZE_M) -> float:
-    """Effective ground sampling distance (m/px) of a square tile exported at width_px."""
+    """Effective ground sampling distance (m/px) of a tile whose 50 m side is width_px wide.
+
+    For tiles truncated at the orthomosaic border, pass the longer side.
+    """
     return tile_size_m / width_px
 
 
@@ -50,5 +53,5 @@ def buffered_target(polygons: list[np.ndarray], height: int, width: int,
                     radius_m: float = BUFFER_RADIUS_M,
                     tile_size_m: float = TILE_SIZE_M) -> np.ndarray:
     """Spraying-zone target: union of annotated polygons dilated by radius_m."""
-    radius_px = radius_to_px(radius_m, tile_gsd_m(width, tile_size_m))
+    radius_px = radius_to_px(radius_m, tile_gsd_m(max(height, width), tile_size_m))
     return dilate(rasterize_polygons(polygons, height, width), radius_px)
